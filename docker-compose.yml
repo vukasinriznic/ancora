@@ -5,8 +5,8 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: ancora
-    ports:
-      - "5432:5432"
+    # No published port: the backend reaches the db over the compose network (host "db"),
+    # and publishing 5432 would clash with a local Postgres on the host.
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
