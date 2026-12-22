@@ -214,7 +214,8 @@ The client issues the POST and reads the response body with a `ReadableStream` r
 
 ```bash
 git clone https://github.com/vukasinriznic/ancora.git
-cd ancora/backend
+cd ancora          # the cloned repo root
+cd backend
 
 python -m venv venv
 venv\Scripts\activate          # Windows
@@ -243,7 +244,8 @@ The API runs on `http://localhost:8000`, with interactive docs at `/docs`. Datab
 ### Frontend
 
 ```bash
-cd ancora/frontend
+# in a second terminal, from the repo root (the cloned `ancora` folder):
+cd frontend
 npm install
 npm run dev
 ```
