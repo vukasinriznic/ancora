@@ -3,7 +3,8 @@
 Full-stack AI web app that gives thoughtful, dignified relationship advice: a user describes a situation and has a streaming conversation with an AI advisor. Built with a React + TypeScript frontend and a FastAPI + PostgreSQL backend, with replies streamed from Google Gemini.
 
 **Live demo:** [ancora-ai.vercel.app](https://ancora-ai.vercel.app)
-(Hosted on free tiers — the backend may take ~30s to wake on the first request after it has been idle.)
+**Live API docs:** [ancora-7wgt.onrender.com/docs](https://ancora-7wgt.onrender.com/docs) (Swagger UI)
+(Hosted on free tiers — the backend may take ~30–60s to wake on the first request after it has been idle.)
 
 ![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white)
@@ -101,7 +102,7 @@ Primary keys are UUID strings. `role` is `"user"` or `"assistant"`.
 
 ## API
 
-Base URL: the backend origin (e.g. `http://localhost:8000`). Interactive docs are available at `/docs`.
+Base URL: the backend origin (e.g. `http://localhost:8000`). Interactive OpenAPI docs are available at `/docs` ([live](https://ancora-7wgt.onrender.com/docs)).
 "Auth" means the request requires an `Authorization: Bearer <access token>` header.
 
 ### Authentication — `routers/auth.py`
@@ -119,7 +120,7 @@ Base URL: the backend origin (e.g. `http://localhost:8000`). Interactive docs ar
 | POST | `/auth/change-password` | Yes | Change password (verifies the current one first). |
 | DELETE | `/auth/me` | Yes | Delete the account and, by cascade, all of its chats and messages. |
 
-For `forgot-password` and `resend-verification` the response is the same whether or not the email exists, so the API does not reveal which addresses are registered.
+Registering with an email that is already in use returns 409. For `forgot-password` and `resend-verification` the response is the same whether or not the email exists, so the API does not reveal which addresses are registered.
 
 ### Chats — `routers/chats.py`
 
@@ -205,7 +206,7 @@ The client issues the POST and reads the response body with a `ReadableStream` r
 ### Prerequisites
 
 - Python 3.11+
-- Node.js 20+
+- Node.js 20.19+ (or 22.12+) — required by Vite 8
 - PostgreSQL
 - Optional: a Google Gemini API key (free at [aistudio.google.com](https://aistudio.google.com/apikey)). Without it, the app returns mock AI replies.
 
@@ -265,7 +266,7 @@ The live deployment runs entirely on free tiers:
 
 `.github/workflows/keep-alive.yml` is a scheduled GitHub Actions job that `curl`s the backend's `/health/db` endpoint on a cron schedule (every 5 minutes within a daytime UTC window). Its purpose:
 
-- Render's free tier spins the backend down after inactivity, which adds a ~30–50s cold start to the next request. Pinging it keeps it warm during the window.
+- Render's free tier spins the backend down after inactivity, which adds a ~30–60s cold start to the next request. Pinging it keeps it warm during the window.
 - Because the ping hits `/health/db` (which runs a `SELECT 1`) rather than the plain `/health`, it also generates database activity, which keeps the free-tier database from auto-pausing after prolonged inactivity.
 
 The job is restricted to a time window rather than running 24/7 to stay within free-tier compute limits. (GitHub disables scheduled workflows after 60 days of repository inactivity; they can be re-enabled from the Actions tab.)
@@ -288,7 +289,9 @@ The job is restricted to a time window rather than running 24/7 to stay within f
 
 - **No automated tests.** There is no test suite yet.
 - **No database migrations.** Tables are created with `create_all` at startup; there is no Alembic (or equivalent) migration tooling, so schema changes are not versioned.
+- **No pinned dependency versions.** `requirements.txt` lists packages without version constraints, so a fresh install may pull newer, potentially breaking releases.
 - **No rate limiting.** Auth endpoints and the AI endpoint are not rate-limited, so brute-force and abuse are not throttled at the application layer. Input is validated (Pydantic field constraints, e.g. password length, email format), but request frequency is not.
+- **Blocking database calls in the streaming route.** `POST /chats/{id}/messages` is an `async` route but uses a synchronous SQLAlchemy session, so its database calls run on (and block) the event loop rather than a thread pool.
 - **No containerization.** There is no Dockerfile or docker-compose setup.
 - **Minimal CI.** The only GitHub Actions workflow is the keep-alive job; there is no test/build/lint pipeline.
 - **Email deliverability.** Mail is sent from a single verified sender address without a custom domain (no custom DKIM/DMARC), so messages can land in spam.
