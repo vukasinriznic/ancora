@@ -214,7 +214,7 @@ The client issues the POST and reads the response body with a `ReadableStream` r
 
 ```bash
 git clone https://github.com/vukasinriznic/ancora.git
-cd ancora/ancora/backend
+cd ancora/backend
 
 python -m venv venv
 venv\Scripts\activate          # Windows
@@ -226,7 +226,7 @@ cp .env.example .env           # then edit .env (see below)
 uvicorn app.main:app --reload --port 8000
 ```
 
-Configure `.env` from `.env.example`. Key variables (full list and comments are in `ancora/backend/.env.example`):
+Configure `.env` from `.env.example`. Key variables (full list and comments are in `backend/.env.example`):
 
 | Variable | Purpose |
 |---|---|
@@ -243,14 +243,12 @@ The API runs on `http://localhost:8000`, with interactive docs at `/docs`. Datab
 ### Frontend
 
 ```bash
-cd ancora/ancora/frontend
+cd ancora/frontend
 npm install
 npm run dev
 ```
 
 The client runs on `http://localhost:5173`. By default it calls `http://localhost:8000`; set `VITE_API_URL` to point at a different backend.
-
-> Note: the repository is named `ancora` and contains an `ancora/` directory, so after cloning, the backend lives at `ancora/ancora/backend` and the frontend at `ancora/ancora/frontend`.
 
 ---
 
@@ -258,8 +256,8 @@ The client runs on `http://localhost:5173`. By default it calls `http://localhos
 
 The live deployment runs entirely on free tiers:
 
-- **Frontend — Vercel.** Built from `ancora/frontend`. `vercel.json` adds a rewrite so client-side routes (e.g. `/verify`, `/reset-password`) are served `index.html` instead of 404ing. `VITE_API_URL` points at the backend.
-- **Backend — Render.** Runs the FastAPI app with Uvicorn. Environment variables mirror `.env.example`.
+- **Frontend — Vercel.** Built from `frontend`. `vercel.json` adds a rewrite so client-side routes (e.g. `/verify`, `/reset-password`) are served `index.html` instead of 404ing. `VITE_API_URL` points at the backend.
+- **Backend — Render.** Runs the FastAPI app with Uvicorn from `backend`. Environment variables mirror `.env.example`.
 - **Database — PostgreSQL on Supabase.**
 
 ### Keep-alive workflow
