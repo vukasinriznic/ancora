@@ -254,6 +254,22 @@ The client runs on `http://localhost:5173`. By default it calls `http://localhos
 
 ---
 
+## Running with Docker
+
+A `docker-compose.yml` at the repo root runs the backend together with a PostgreSQL 16 database:
+
+```bash
+docker compose up --build
+```
+
+- `backend` is built from `backend/Dockerfile` (`python:3.12-slim`, runs as a non-root user) and listens on `http://localhost:8000`. Its Docker `HEALTHCHECK` calls `/health/db`.
+- `db` is `postgres:16` with a named volume for persistence; the backend waits for it to be healthy before starting.
+- Email and Gemini keys are left unset in compose, so verification links print to the backend logs and AI replies use the built-in mock. Set `BREVO_API_KEY` / `GOOGLE_API_KEY` in the `backend` service to enable them.
+
+> Note: this Docker setup has not been run on the development machine (Docker is not installed there), so it has not been verified locally.
+
+---
+
 ## Deployment
 
 The live deployment runs entirely on free tiers:
