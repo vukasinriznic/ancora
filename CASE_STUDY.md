@@ -1,6 +1,6 @@
 # Ancora — Case Study
 
-Engineering notes for Ancora, a full-stack AI relationship-advice app (React + FastAPI + PostgreSQL + Google Gemini). This document records decisions and problems that are visible in the code and git history; commit hashes are cited so each claim can be checked. Anything not verifiable from the code or history is marked `TODO(author)`.
+Engineering notes for Ancora, a full-stack AI relationship-advice app (React + FastAPI + PostgreSQL + Google Gemini). This document records decisions and problems that are visible in the code and git history; commit hashes are cited so each claim can be checked. Where a decision's rationale is not visible in the code, it is given in the Background section below, from the author's notes.
 
 See the [README](README.md) for the architecture diagram, API reference, and data model.
 
@@ -8,9 +8,12 @@ See the [README](README.md) for the architecture diagram, API reference, and dat
 
 A signed-in user describes a situation and holds a streaming conversation with an AI advisor. The backend owns authentication, data, AI calls, and email; the frontend is a React single-page app. The advisor's persona and reply style are defined as a system prompt in `backend/app/core/ai.py`.
 
-`TODO(author)`: what was the motivation for choosing relationship advice as the problem domain?
-
 ## Selected engineering problems
+
+### Streaming a reply and surviving a failed one
+When a message is sent, the user's message is persisted first and the assistant's reply is streamed from Gemini. If that reply fails before any text arrives, the user message is left in the chat without a matching assistant reply. Gemini requires strictly alternating `user` / `model` roles, so the next call in that chat would otherwise fail on the two consecutive `user` messages. `_dedupe_consecutive_roles` in `backend/app/routers/chats.py` handles this: it does not change the stored history (the UI still shows every message), it only chooses what is sent to the model, keeping the last message from each run of same-role messages. The explaining comment lives on that function. A failed reply is never saved — on error the stream emits an `[[ANCORA_ERR:...]]` sentinel instead and the assistant message is skipped. This is covered by `test_send_message_sentinel_does_not_save_assistant` and the `_dedupe_consecutive_roles` tests in `backend/tests/`. This logic was introduced with the chat feature itself (`c18de33`), not as a later fix.
+
+The reply is streamed as a raw chunked `text/plain` response (consumed with a `fetch` stream reader) rather than Server-Sent Events, chosen for simplicity on both ends; the trade-off is that there is no structured event channel, so errors are signaled with the in-band sentinel above.
 
 ### Email delivery from a host that blocks SMTP
 Production email (verification and password reset) is sent through Brevo's HTTPS API rather than SMTP, because the backend's host (Render) blocks outbound SMTP. `backend/app/core/email.py` tries Brevo first (`BREVO_API_URL`), falls back to SMTP for local development, and finally prints the link to the console when neither is configured.
@@ -51,9 +54,11 @@ The project originally nested the code under `ancora/ancora/...`; it was flatten
 - **Alembic migrations.** Tables are created with `create_all` at startup; adding Alembic would make schema changes versioned and reviewable rather than implicit.
 - **Frontend lint and tests.** Fix the two `react-hooks/set-state-in-effect` lint errors, add a frontend test suite (there is none today), and then let lint and tests gate CI.
 
-## Open questions
+## Background and rationale
 
-- `TODO(author)`: motivation for the product domain (relationship advice)?
-- `TODO(author)`: why Google Gemini specifically, rather than another LLM provider?
-- `TODO(author)`: why English + Serbian — who is the intended audience?
-- `TODO(author)`: was free-tier hosting chosen purely for cost, or also to learn a specific platform?
+Context from the author that is not otherwise visible in the code:
+
+- **Problem domain.** I wanted to learn how to build an AI chat with streaming replies, and relationships were a personal enough topic that per-user context would actually matter.
+- **Why Google Gemini.** It has a free tier, which fit a project on free hosting, and the `google-genai` SDK provides an async streaming API.
+- **Why English and Serbian.** Serbian because it is my language and likely users are local; English so that employers and others outside Serbia can use and review the app.
+- **Why free-tier hosting.** Both cost and learning: the free tiers let the project be publicly available at no cost, and along the way I learned how to work around their constraints (service sleep, database pausing).
