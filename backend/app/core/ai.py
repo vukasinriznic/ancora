@@ -37,8 +37,21 @@ Two examples of the tone you're going for:
 Always reply in the SAME language the user writes in (English or Serbian)."""
 
 
-def build_system_prompt(first_name: str, last_name: str, user_description: str, person_description: str) -> str:
-    """Sastavi system prompt: ličnost + profil korisnika + opis osobe/situacije."""
+def build_system_prompt(
+    first_name: str,
+    last_name: str,
+    user_description: str,
+    person_description: str,
+    ai_profile: str = "",
+) -> str:
+    """Sastavi system prompt: ličnost + korisnikov opis (+ naučeni profil) + opis situacije."""
+    learned = ""
+    if ai_profile and ai_profile.strip():
+        learned = (
+            f"--- What you've learned about {first_name} over past conversations ---\n"
+            f"{ai_profile.strip()}\n"
+            f"Use this to tailor your tone and advice, but it is secondary to what they tell you now.\n\n"
+        )
     return (
         f"{SYSTEM_PROMPT}\n\n"
         f"--- About the user you're advising ---\n"
@@ -47,6 +60,7 @@ def build_system_prompt(first_name: str, last_name: str, user_description: str, 
         f"Any other names that appear in the self-description or the situation below belong to "
         f"OTHER people (family, partners, friends), never the user themselves.\n"
         f"Self-description: {user_description}\n\n"
+        f"{learned}"
         f"--- The situation / person involved ---\n"
         f"{person_description}"
     )
@@ -113,6 +127,53 @@ def generate_title(person_description: str) -> str:
     except Exception as e:
         print(f"[generate_title] AI call failed, using fallback: {e}", flush=True)
         return fallback
+
+
+PROFILE_MAX = 800
+
+
+def extract_user_profile(current_profile: str, history: list[dict]) -> str | None:
+    """
+    Vrati ažuriran, sažet profil korisnika (trajne crte) spajanjem trenutnog profila sa
+    skorašnjim razgovorom. Vrati None ako ne može (nema API ključa ili poziv padne) — tada
+    pozivalac NE menja profil (best-effort pamćenje: pod limitom samo prestanemo da učimo).
+    """
+    if not settings.GOOGLE_API_KEY:
+        return None
+
+    transcript = "\n".join(
+        f"{'User' if m['role'] == 'user' else 'Ancora'}: {m['content']}" for m in history
+    )
+    prompt = (
+        "You maintain a short, evolving profile of a user of a relationship-advice app, so the "
+        "advisor can tailor its tone and advice. Merge durable traits from the recent conversation "
+        "into the current profile: the user's values, temperament, communication style, how they "
+        "handle conflict, and recurring concerns. Keep it concise — at most 6 short points or a "
+        "short paragraph, under 600 characters. Drop one-off situational details. Do not invent "
+        "anything not supported by the text. If nothing durable is new, return the current profile "
+        "unchanged. Reply with ONLY the updated profile text, nothing else.\n\n"
+        f"Current profile (may be empty):\n{current_profile or '(empty)'}\n\n"
+        f"Recent conversation (most recent last):\n{transcript}"
+    )
+    try:
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client(api_key=settings.GOOGLE_API_KEY)
+        response = client.models.generate_content(
+            model=settings.GOOGLE_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                temperature=0.3,
+                max_output_tokens=400,
+                thinking_config=types.ThinkingConfig(thinking_budget=0),
+            ),
+        )
+        text = (response.text or "").strip()
+        return text[:PROFILE_MAX] if text else None
+    except Exception as e:
+        print(f"[extract_user_profile] skipped: {e}", flush=True)
+        return None
 
 
 async def stream_reply(system_prompt: str, history: list[dict]) -> AsyncGenerator[str, None]:

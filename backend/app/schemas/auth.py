@@ -60,6 +60,7 @@ class UserOut(CamelModel):
     last_name: str
     email: EmailStr
     description: str
+    ai_profile: str = ""
     is_verified: bool
 
 

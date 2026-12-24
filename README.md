@@ -58,7 +58,7 @@ The frontend is a static SPA served by Vercel. It talks to the FastAPI backend o
 
 Three tables, created by SQLAlchemy at startup (see [Known limitations](#known-limitations) — there is no migration tool).
 
-- **User** — a registered account. Password is stored only as a bcrypt hash; `description` is a free-text self-description used as context for the AI; `is_verified` gates login until the email is confirmed.
+- **User** — a registered account. Password is stored only as a bcrypt hash; `description` is a free-text self-description used as context for the AI; `ai_profile` is a separate, AI-maintained summary of traits learned from the user's conversations (exposed by the API as `aiProfile`); `is_verified` gates login until the email is confirmed.
 - **Chat** — a conversation owned by one user, with an AI-generated `title` and a `person_description` (the situation the user wants advice on).
 - **Message** — a single `user` or `assistant` message inside a chat.
 
@@ -76,6 +76,7 @@ erDiagram
         string email UK
         string hashed_password
         text description
+        text ai_profile
         bool is_verified
         datetime created_at
     }
@@ -115,9 +116,10 @@ Base URL: the backend origin (e.g. `http://localhost:8000`). Interactive OpenAPI
 | POST | `/auth/login` | No | Log in; returns an access token + user. Returns 403 if the email is not yet verified. |
 | POST | `/auth/forgot-password` | No | Send a password-reset email. |
 | POST | `/auth/reset-password` | No | Set a new password from a reset token. |
-| GET | `/auth/me` | Yes | Return the current user. |
+| GET | `/auth/me` | Yes | Return the current user (includes `aiProfile`, the AI-learned profile). |
 | PATCH | `/auth/me` | Yes | Update first name, last name and/or self-description (partial update). |
 | POST | `/auth/change-password` | Yes | Change password (verifies the current one first). |
+| DELETE | `/auth/me/ai-profile` | Yes | Clear the AI-learned profile for the current user. |
 | DELETE | `/auth/me` | Yes | Delete the account and, by cascade, all of its chats and messages. |
 
 Registering with an email that is already in use returns 409. For `forgot-password` and `resend-verification` the response is the same whether or not the email exists, so the API does not reveal which addresses are registered.
@@ -312,6 +314,8 @@ The job is restricted to a time window rather than running 24/7 to stay within f
 - **Minimal CI.** The only GitHub Actions workflow is the keep-alive job; there is no test/build/lint pipeline.
 - **Email deliverability.** Mail is sent from a single verified sender address without a custom domain (no custom DKIM/DMARC), so messages can land in spam.
 - **Free-tier runtime constraints.** The backend cold-starts after idle periods, and the AI is subject to Gemini free-tier rate limits (shared across all users via a single API key).
+- **No UI for the learned profile.** The `aiProfile` field is exposed by the API and can be cleared via `DELETE /auth/me/ai-profile`, but there is no screen to view or clear it yet.
+- **Extra AI calls for profiling.** About every 6 messages the backend makes an additional Gemini call to refresh the user's `ai_profile`, drawing on the same free-tier quota as the chat replies. It is best-effort and skipped when the quota is exhausted.
 
 ---
 
