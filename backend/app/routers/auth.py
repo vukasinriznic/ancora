@@ -159,6 +159,16 @@ def change_password(
     return MessageResponse(message="password_changed")
 
 
+@router.delete("/me/ai-profile", status_code=status.HTTP_204_NO_CONTENT)
+def clear_ai_profile(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    # Korisnik briše ono što je AI naučio o njemu (transparentnost + kontrola).
+    current_user.ai_profile = ""
+    db.commit()
+
+
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
 def delete_account(
     current_user: User = Depends(get_current_user),

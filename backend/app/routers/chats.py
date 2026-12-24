@@ -2,10 +2,11 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from starlette.background import BackgroundTask
 
-from ..core.ai import build_system_prompt, generate_title, stream_reply
+from ..core.ai import build_system_prompt, extract_user_profile, generate_title, stream_reply
 from ..core.security import get_current_user
 from ..database import SessionLocal, get_db
 from ..models.chat import Chat, Message
@@ -17,6 +18,40 @@ router = APIRouter(prefix="/chats", tags=["chats"])
 # Koliko poslednjih poruka šaljemo modelu kao kontekst — drži zahteve brzim/jeftinim
 # i za jako duge razgovore (sve poruke i dalje ostaju sačuvane u bazi, ovo je samo za AI poziv).
 MAX_HISTORY_MESSAGES = 20
+
+# Svakih N poruka u chatu osvežimo korisnikov AI profil (best-effort, u pozadini).
+PROFILE_UPDATE_EVERY = 6
+
+
+def maybe_update_profile(chat_id: str, user_id: str) -> None:
+    """
+    Pozadinski, best-effort: na svakih PROFILE_UPDATE_EVERY poruka u chatu osveži AI profil
+    korisnika. Radi POSLE odgovora (ne usporava chat) i NIKAD ne baca — ako Gemini padne
+    (npr. rate limit / preko free tier-a), profil ostane isti a razgovor je nedirnut.
+    """
+    try:
+        with SessionLocal() as s:
+            count = s.scalar(select(func.count()).select_from(Message).where(Message.chat_id == chat_id))
+            if not count or count % PROFILE_UPDATE_EVERY != 0:
+                return
+            user = s.get(User, user_id)
+            if not user:
+                return
+            recent = list(
+                s.scalars(
+                    select(Message)
+                    .where(Message.chat_id == chat_id)
+                    .order_by(Message.created_at.desc())
+                    .limit(MAX_HISTORY_MESSAGES)
+                )
+            )[::-1]
+            history = [{"role": m.role, "content": m.content} for m in recent]
+            updated = extract_user_profile(user.ai_profile or "", history)
+            if updated and updated.strip() and updated.strip() != (user.ai_profile or "").strip():
+                user.ai_profile = updated.strip()
+                s.commit()
+    except Exception as e:
+        print(f"[maybe_update_profile] skipped: {e}", flush=True)
 
 
 def _get_owned_chat(db: Session, chat_id: str, user_id: str) -> Chat:
@@ -114,7 +149,11 @@ async def send_message(
         {"role": m.role, "content": m.content} for m in clean_messages[-MAX_HISTORY_MESSAGES:]
     ]
     system_prompt = build_system_prompt(
-        current_user.first_name, current_user.last_name, current_user.description, chat.person_description
+        current_user.first_name,
+        current_user.last_name,
+        current_user.description,
+        chat.person_description,
+        current_user.ai_profile,
     )
 
     async def generate():
@@ -141,4 +180,8 @@ async def send_message(
                     saved_chat.updated_at = datetime.now(timezone.utc)  # eksplicitno → SQLAlchemy vidi promenu
                 s.commit()
 
-    return StreamingResponse(generate(), media_type="text/plain; charset=utf-8")
+    return StreamingResponse(
+        generate(),
+        media_type="text/plain; charset=utf-8",
+        background=BackgroundTask(maybe_update_profile, chat_id, current_user.id),
+    )
