@@ -305,13 +305,11 @@ The job is restricted to a time window rather than running 24/7 to stay within f
 
 ## Known limitations
 
-- **No automated tests.** There is no test suite yet.
+- **No frontend tests.** The backend has a pytest suite; the frontend has none yet.
 - **No database migrations.** Tables are created with `create_all` at startup; there is no Alembic (or equivalent) migration tooling, so schema changes are not versioned.
-- **No pinned dependency versions.** `requirements.txt` lists packages without version constraints, so a fresh install may pull newer, potentially breaking releases.
 - **No rate limiting.** Auth endpoints and the AI endpoint are not rate-limited, so brute-force and abuse are not throttled at the application layer. Input is validated (Pydantic field constraints, e.g. password length, email format), but request frequency is not.
 - **Blocking database calls in the streaming route.** `POST /chats/{id}/messages` is an `async` route but uses a synchronous SQLAlchemy session, so its database calls run on (and block) the event loop rather than a thread pool.
-- **No containerization.** There is no Dockerfile or docker-compose setup.
-- **Minimal CI.** The only GitHub Actions workflow is the keep-alive job; there is no test/build/lint pipeline.
+- **Frontend lint not enforced.** Two `react-hooks/set-state-in-effect` errors remain in the frontend; lint runs non-gating in CI.
 - **Email deliverability.** Mail is sent from a single verified sender address without a custom domain (no custom DKIM/DMARC), so messages can land in spam.
 - **Free-tier runtime constraints.** The backend cold-starts after idle periods, and the AI is subject to Gemini free-tier rate limits (shared across all users via a single API key).
 - **No UI for the learned profile.** The `aiProfile` field is exposed by the API and can be cleared via `DELETE /auth/me/ai-profile`, but there is no screen to view or clear it yet.
